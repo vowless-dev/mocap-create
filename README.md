@@ -1,8 +1,8 @@
 # Mocap Plus - Create
 
-Keeps actors on moving contraptions and trains of [Create](https://modrinth.com/mod/create) and lets them sit on seats. Trains drive like they did while recording, on the same tracks. Other contraptions don't get replayed, so they have to run during the playback. If one isn't moving, actors play where they were recorded.
+Records [Create](https://modrinth.com/mod/create) trains and the players on them. Also works with seats and other contraptions, but those have to be running during the playback.
 
-If only actors should be played, disable `replay_trains` in the settings of Mocap Plus (in the menu, or `/mocap settings addons create replay_trains false`). They still keep their place on the train, wherever it is. It can also be different for each recording, with the modifier `addon_setting`.
+`/mocap settings addons create replay_trains false` only plays the players, without moving the train.
 
 Needs [Mocap Plus](https://modrinth.com/mod/mocap-plus) 1.5.4 or newer. Only needed on the server.
 
