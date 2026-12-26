@@ -5,6 +5,7 @@ import com.simibubi.create.content.contraptions.actors.seat.SeatEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
+import net.mt1006.mocap.api.v1.extension.MocapSetting;
 import net.mt1006.mocap.api.v1.extension.actions.MocapActionContext;
 import org.jetbrains.annotations.Nullable;
 
@@ -20,6 +21,9 @@ public class ContraptionPlayback
 	private static final Map<Entity, ContraptionSeat> seats = new HashMap<>();
 	private static final Map<Entity, BlockPos> blockSeats = new HashMap<>();
 	private static final Set<Entity> sitting = new HashSet<>();
+	private static final Map<Entity, PlayedTrain> trains = new HashMap<>();
+	/** Without it only actors are moved. */
+	static MocapSetting<Boolean> replayTrains;
 
 	static void setPosition(Entity entity, @Nullable ContraptionPosition position)
 	{
@@ -39,9 +43,26 @@ public class ContraptionPlayback
 		else { blockSeats.remove(entity); }
 	}
 
+	static void setTrain(Entity entity, @Nullable TrainPose pose, MocapActionContext ctx)
+	{
+		if (pose != null) { trains.put(entity, new PlayedTrain(pose, ctx)); }
+		else { trains.remove(entity); }
+	}
+
 	/** Has to be called after mocap moved its actors. */
 	public static void onEndTick()
 	{
+		trains.entrySet().removeIf((entry) ->
+		{
+			boolean enabled = replayTrains.get(entry.getValue().ctx);
+			if (entry.getKey().isRemoved())
+			{
+				if (enabled) { entry.getValue().pose.stop(); }
+				return true;
+			}
+			if (enabled) { entry.getValue().pose.apply(entry.getKey().level()); }
+			return false;
+		});
 		positions.keySet().removeIf(Entity::isRemoved);
 		seats.keySet().removeIf(Entity::isRemoved);
 		blockSeats.keySet().removeIf(Entity::isRemoved);
@@ -70,7 +91,10 @@ public class ContraptionPlayback
 		seats.clear();
 		blockSeats.clear();
 		sitting.clear();
+		trains.clear();
 	}
+
+	private record PlayedTrain(TrainPose pose, MocapActionContext ctx) {}
 
 	/** With an offset, rotation or scale the playback is somewhere else than the contraption. */
 	static boolean isMoved(MocapActionContext ctx)

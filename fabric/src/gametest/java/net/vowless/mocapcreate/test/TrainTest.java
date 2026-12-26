@@ -30,12 +30,26 @@ import java.util.List;
 public class TrainTest implements FabricClientGameTest
 {
 	private static final double SPEED = 0.25;
+	private static volatile java.util.Queue<String> watched = null;
 	private BlockPos start;
 	private double trainStart;
+	private final java.util.Map<String, List<Vec3>> paths = new java.util.HashMap<>();
 
 	@Override public void runTest(ClientGameTestContext ctx)
 	{
 		ctx.runOnClient((minecraft) -> minecraft.options.pauseOnLostFocus = false);
+		net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register((server) ->
+		{
+			var queue = watched;
+			if (queue == null || player(server).isPassenger()) { return; }
+			try
+			{
+				var method = Class.forName("net.vowless.mocapcreate.ContraptionPosition").getDeclaredMethod("getContraptionBelow", net.minecraft.world.entity.Entity.class);
+				method.setAccessible(true);
+				if (method.invoke(null, player(server)) == null) { queue.add(local(server, player(server)).toString()); }
+			}
+			catch (ReflectiveOperationException e) { queue.add(e.toString()); }
+		});
 		try (TestSingleplayerContext world = ctx.worldBuilder().adjustSettings((state) -> state.setAllowCommands(true)).create())
 		{
 			ctx.waitTicks(60);
@@ -43,8 +57,18 @@ public class TrainTest implements FabricClientGameTest
 			build(ctx, world);
 			trainStart = world.getServer().computeOnServer((server) -> train(level(server)).getX());
 
+			// only the actor is replayed at first
+			command(ctx, world, "mocap settings addons create replay_trains false");
 			ride(ctx, world, false);
 			ride(ctx, world, true);
+
+			command(ctx, world, "mocap settings addons create replay_trains true");
+			replayTrain(ctx, world, "standing", true);
+			replayTrain(ctx, world, "sitting", true);
+			command(ctx, world, "mocap scenes add relative");
+			command(ctx, world, "mocap scenes add_to relative standing");
+			command(ctx, world, "mocap scenes modify relative 1 addon_setting create replay_trains false");
+			replayTrain(ctx, world, ".relative", false);
 		}
 		System.out.println("TR: test passed");
 	}
@@ -107,6 +131,8 @@ public class TrainTest implements FabricClientGameTest
 		});
 		ctx.waitTicks(20);
 		List<Vec3> path = new ArrayList<>(); // the player slides a bit when the train starts
+		var lost = new java.util.concurrent.ConcurrentLinkedQueue<String>();
+		watched = lost;
 		command(ctx, world, "mocap recording start");
 		for (int i = 0; i < 5; i++) { ctx.waitTick(); path.add(world.getServer().computeOnServer((server) -> local(server, player(server)))); }
 		double before = world.getServer().computeOnServer((server) -> player(server).getX());
@@ -116,10 +142,15 @@ public class TrainTest implements FabricClientGameTest
 			ctx.waitTick();
 			path.add(world.getServer().computeOnServer((server) -> local(server, player(server))));
 		}
+		watched = null;
+		System.out.println("TR: " + name + ", ticks in which the server doesn't see the player on the train: " + lost.size() + " " + lost);
+		paths.put(name, path);
 		drive(world, 0.0);
 		double moved = world.getServer().computeOnServer((server) -> player(server).getX()) - before;
 		boolean sits = world.getServer().computeOnServer((server) -> player(server).getVehicle() instanceof CarriageContraptionEntity);
+		path.add(world.getServer().computeOnServer((server) -> local(server, player(server)))); // it slides further when the train stops
 		command(ctx, world, "mocap recording stop");
+		path.add(world.getServer().computeOnServer((server) -> local(server, player(server))));
 		command(ctx, world, "mocap recording save " + name);
 		System.out.println("TR: " + name + ", player moved by " + moved + " at " + path.get(0) + " to " + path.get(path.size() - 1) + ", sits " + sits);
 		check(moved > 10.0, "player should be moved by the train");
@@ -142,6 +173,7 @@ public class TrainTest implements FabricClientGameTest
 			samples++;
 			if (world.getServer().computeOnServer((server) -> actor(server) != null && actor(server).getVehicle() instanceof CarriageContraptionEntity)) { sat++; }
 			if (samples < 5) { continue; }
+			if (distance(path, pos) > 0.3) { System.out.println("TR: ride tick " + i + ", actor at " + pos + ", away by " + distance(path, pos)); }
 			max = Math.max(max, distance(path, pos));
 			client = Math.max(client, ctx.computeOnClient((minecraft) ->
 			{
@@ -157,6 +189,54 @@ public class TrainTest implements FabricClientGameTest
 		check(client < 0.6, "players should see it there too, was " + client + " away");
 		check(!sitting || sat > samples - 5, "actor should sit");
 		command(ctx, world, "mocap playback stop_all");
+	}
+
+	/** Nobody drives the train here, so it only moves if it's replayed. */
+	private void replayTrain(ClientGameTestContext ctx, TestSingleplayerContext world, String name, boolean moves)
+	{
+		moveBack(ctx, world);
+		world.getServer().runOnServer((server) -> player(server).teleportTo(start.getX() + 12.0, start.getY(), start.getZ() + 8.0));
+		ctx.waitTicks(5);
+		double before = world.getServer().computeOnServer((server) -> train(level(server)).getX());
+		command(ctx, world, "mocap playback start " + name);
+		List<Double> server = new ArrayList<>();
+		double jump = 0.0, client = 0.0, away = 0.0;
+		for (int i = 0; i < 95; i++)
+		{
+			ctx.waitTick();
+			// in one go, as the playback can end between two questions
+			Vec3 sample = world.getServer().computeOnServer((s) -> actor(s) != null ? new Vec3(train(level(s)).getX(), local(s, actor(s)).x, local(s, actor(s)).z) : null);
+			if (sample == null) { break; }
+			server.add(sample.x);
+			List<Vec3> path = paths.get(moves ? name : "standing");
+			Vec3 place = new Vec3(sample.y, path.get(0).y, sample.z);
+			double distance = distance(path, place);
+			if (distance > 0.3) { System.out.println("TR: tick " + i + ", actor at " + place + ", away by " + distance); }
+			if (i > 1) { away = Math.max(away, distance); }
+			if (i > 10)
+			{
+				jump = Math.max(jump, Math.abs(server.get(i) - server.get(i - 1)));
+				double serverX = server.get(i);
+				client = Math.max(client, ctx.computeOnClient((minecraft) -> train(minecraft.level) == null ? 100.0 : Math.abs(train(minecraft.level).getX() - serverX)));
+			}
+		}
+		double end = server.get(server.size() - 1);
+		System.out.println("TR: replay " + name + ", " + server.size() + " ticks, train from " + before + " to " + end + ", biggest step " + jump + ", players see it away by " + client + ", actor away by " + away);
+		if (moves)
+		{
+			check(end - before > 10.0, "train should be replayed, moved " + (end - before));
+			check(jump < 0.6, "it should move evenly, step " + jump);
+			check(client < 2.0, "players should see it moving, away by " + client);
+		}
+		else { check(Math.abs(end - before) < 0.1, "train shouldn't be replayed, moved " + (end - before)); }
+		check(away < 0.3, "actor should be on the train, away by " + away);
+
+		command(ctx, world, "mocap playback stop_all");
+		ctx.waitTicks(3);
+		double stopped = world.getServer().computeOnServer((s) -> train(level(s)).getX());
+		ctx.waitTicks(20);
+		double later = world.getServer().computeOnServer((s) -> train(level(s)).getX());
+		check(Math.abs(later - stopped) < 0.1, "train should stop after the playback, moved " + (later - stopped));
 	}
 
 	/** Distance to the way of the player, also between two recorded positions. */
