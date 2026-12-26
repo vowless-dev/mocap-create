@@ -17,6 +17,7 @@ public class ContraptionPosition implements MocapStateAction
 {
 	private static final double PRECISION = 0.0001;
 	private static final double JUMP_HEIGHT = 1.5;
+	private static final int MAX_LAG_TICKS = 6;
 	private final @Nullable ContraptionId contraption;
 	private final Vec3 pos;
 
@@ -41,21 +42,42 @@ public class ContraptionPosition implements MocapStateAction
 	}
 
 	/** Create only checks collisions of players on their client, so the server has to look for it. Also works while jumping. */
-	private static @Nullable AbstractContraptionEntity getContraptionBelow(Entity entity)
+	static @Nullable AbstractContraptionEntity getContraptionBelow(Entity entity)
 	{
-		for (AbstractContraptionEntity contraption : entity.level().getEntitiesOfClass(AbstractContraptionEntity.class, entity.getBoundingBox().inflate(2.0)))
+		for (AbstractContraptionEntity contraption : entity.level().getEntitiesOfClass(AbstractContraptionEntity.class, entity.getBoundingBox().inflate(4.0)))
 		{
 			if (contraption.getContraption() == null || !contraption.isAlive()) { continue; }
 			for (double y = 0.05; y <= JUMP_HEIGHT; y += 0.25)
 			{
 				Vec3 below = entity.position().subtract(0.0, y, 0.0);
-				if (isSolid(contraption, below)) { return contraption; }
+				if (isStandingOn(entity, contraption, below)) { return contraption; }
 
 				BlockPos blockPos = BlockPos.containing(below);
 				if (!entity.level().getBlockState(blockPos).getCollisionShape(entity.level(), blockPos).isEmpty()) { break; } // stands on a normal block
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Players can stand on an edge with only a part of their feet. Their position also arrives at the server a bit later,
+	 * so it's behind a moving contraption.
+	 */
+	private static boolean isStandingOn(Entity entity, AbstractContraptionEntity contraption, Vec3 pos)
+	{
+		if (isSolid(contraption, pos)) { return true; }
+		double radius = entity.getBbWidth() / 2.0;
+		Vec3 movement = contraption.position().subtract(contraption.xo, contraption.yo, contraption.zo);
+		int lagTicks = movement.lengthSqr() > 0.0001 && movement.lengthSqr() < 16.0 ? MAX_LAG_TICKS : 0;
+		for (int i = 0; i <= lagTicks; i++)
+		{
+			Vec3 moved = pos.add(movement.scale(i));
+			for (int x = -1; x <= 1; x++)
+			{
+				for (int z = -1; z <= 1; z++) { if (isSolid(contraption, moved.add(x * radius, 0.0, z * radius))) { return true; } }
+			}
+		}
+		return false;
 	}
 
 	private static boolean isSolid(AbstractContraptionEntity contraption, Vec3 pos)

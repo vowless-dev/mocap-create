@@ -17,9 +17,12 @@ public class MocapCreate
 		{
 			MocapExtension extension = MocapAPI.registerExtension(MOD_ID, (short)1);
 			if (extension == null) { LOGGER.error("Failed to register mocap extension!"); return; }
+			ContraptionPlayback.replayTrains = extension.createSettings("create", "Create")
+					.addBoolean("replay_trains", true, "Trains drive like in the recording. If disabled, they stay where they are and actors only keep their place on them");
 			extension.registerStateAction(0, (reader, data) -> new ContraptionPosition(reader), ContraptionPosition::fromEntity);
 			extension.registerStateAction(1, (reader, data) -> new ContraptionSeat(reader), ContraptionSeat::fromEntity);
 			extension.registerStateAction(2, (reader, data) -> new BlockSeat(reader), BlockSeat::fromEntity);
+			extension.registerStateAction(3, (reader, data) -> new TrainPose(reader), TrainPose::fromEntity);
 		});
 	}
 }
