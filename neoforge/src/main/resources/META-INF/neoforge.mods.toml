@@ -1,5 +1,5 @@
 modLoader="javafml"
-loaderVersion="[47,)"
+loaderVersion="*"
 license="${license}"
 issueTrackerURL="${issue_tracker}"
 
@@ -12,29 +12,29 @@ authors="${mod_author}"
 description='''${mod_description}'''
 
 [[dependencies.${mod_id}]]
-	modId="forge"
-	mandatory=true
+	modId="neoforge"
+	type="required"
 	versionRange="*"
 	ordering="AFTER"
 	side="BOTH"
 
 [[dependencies.${mod_id}]]
 	modId="minecraft"
-	mandatory=true
+	type="required"
 	versionRange="${version_range_neoforge}"
 	ordering="AFTER"
 	side="BOTH"
 
 [[dependencies.${mod_id}]]
 	modId="mocap"
-	mandatory=true
+	type="required"
 	versionRange="[1.4-alpha-10,)"
 	ordering="AFTER"
 	side="BOTH"
 
 [[dependencies.${mod_id}]]
 	modId="create"
-	mandatory=true
+	type="required"
 	versionRange="*"
 	ordering="AFTER"
 	side="BOTH"

@@ -1,10 +1,10 @@
 package net.vowless.mocapcreate;
 
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.server.ServerStoppedEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 @Mod(MocapCreate.MOD_ID)
 public class MocapCreateNeoForge
@@ -12,17 +12,7 @@ public class MocapCreateNeoForge
 	public MocapCreateNeoForge()
 	{
 		MocapCreate.init();
-		MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, MocapCreateNeoForge::onTick); // after mocap
-		MinecraftForge.EVENT_BUS.addListener(MocapCreateNeoForge::onServerStopped);
-	}
-
-	private static void onTick(TickEvent.ServerTickEvent event)
-	{
-		if (event.phase == TickEvent.Phase.END) { ContraptionPlayback.onEndTick(); }
-	}
-
-	private static void onServerStopped(ServerStoppedEvent event)
-	{
-		ContraptionPlayback.onServerStop();
+		NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, ServerTickEvent.Post.class, (event) -> ContraptionPlayback.onEndTick()); // after mocap
+		NeoForge.EVENT_BUS.addListener(ServerStoppedEvent.class, (event) -> ContraptionPlayback.onServerStop());
 	}
 }

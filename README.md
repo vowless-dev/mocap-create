@@ -6,4 +6,4 @@ Needs [Mocap Plus](https://modrinth.com/mod/mocap-plus). Only needed on the serv
 
 ## Building
 
-Put the Mocap Plus and Create jars in `libs/fabric` and `libs/neoforge` (with `-local` at the end of the name there), the libraries from inside of Create in `libs/nested` and `libs/nested-forge` and run `gradlew build`. Each Minecraft version is on its own branch.
+Put the Mocap Plus and Create jars in `libs/neoforge`, the libraries from inside of Create in `libs/nested-neoforge` and run `gradlew build`. Each Minecraft version is on its own branch.
