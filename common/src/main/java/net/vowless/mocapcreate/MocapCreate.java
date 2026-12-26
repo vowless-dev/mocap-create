@@ -1,0 +1,25 @@
+package net.vowless.mocapcreate;
+
+import net.mt1006.mocap.api.v1.MocapAPI;
+import net.mt1006.mocap.api.v1.extension.MocapExtension;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Records on which contraptions of Create players stand and on which seats they sit. */
+public class MocapCreate
+{
+	public static final String MOD_ID = "mocap_create";
+	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+
+	public static void init()
+	{
+		MocapAPI.executeAfterInit(() ->
+		{
+			MocapExtension extension = MocapAPI.registerExtension(MOD_ID, (short)1);
+			if (extension == null) { LOGGER.error("Failed to register mocap extension!"); return; }
+			extension.registerStateAction(0, (reader, data) -> new ContraptionPosition(reader), ContraptionPosition::fromEntity);
+			extension.registerStateAction(1, (reader, data) -> new ContraptionSeat(reader), ContraptionSeat::fromEntity);
+			extension.registerStateAction(2, (reader, data) -> new BlockSeat(reader), BlockSeat::fromEntity);
+		});
+	}
+}
